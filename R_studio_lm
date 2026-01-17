@@ -1,0 +1,126 @@
+---
+title: "RENEWABLE_ENERGIES"
+output: html_document
+date: "2026-01-17"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r cars}
+summary(cars)
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r pressure, echo=FALSE}
+plot(pressure)
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
+
+
+```{r}
+rm(list = ls())
+
+library(dplyr)
+library(ggplot2)
+library(stargazer)
+library(corrplot)
+library(readxl)
+library(AER)
+library(lmtest)
+library(sandwich)
+library(pscl)
+library(mfx)
+library(MASS)
+
+
+# Upload the data
+library(readxl)
+data <- read_xlsx('mydata.xlsx')
+head(data)
+```
+
+```{r}
+# Summary statistics for each variable
+summary(data) 
+
+library (dplyr)
+data <- data %>%
+  dplyr::select(Entity, Year , RE, CO2,
+                IM, GDP,
+                INF, UP)
+
+stargazer(as.data.frame(data),
+          type = "text",
+          title = "Statistiques descriptives",
+          covariate.labels = c( "Country", "Yaer", "Renewable energies", 
+                               "CO2 emissions", "Imports","GDP", "Inflation", 
+                               "Upper-lower income country"),
+          digits = 2)
+```
+```{r}
+# Correlation matrix
+rownames(data) <- data[[1]]
+data_numeric <- data[, -c(1, 2)]
+cor_matrix <- cor(data_numeric, use = "complete.obs")
+print(cor_matrix)
+```
+```{r}
+colnames(cor_matrix) <- c( "R.Energies", "CO2", 
+                           "Imports", "GDP", "Inflation", "Upper or lower")
+rownames(cor_matrix) <- colnames(cor_matrix)
+
+corrplot(cor_matrix, method = "square", diag = FALSE,
+         addCoef.col = "black", number.cex = 0.7,
+         tl.col = "black", tl.srt = 45)
+```
+##LM Model
+```{r}
+data <- data %>% 
+  mutate(log_GDP = log(GDP))
+data <- data %>% 
+  mutate(log_IM = log(IM))
+#lm model 
+lm1 <- lm(log_GDP ~ RE + CO2 + log_IM + INF + UP , data = data)
+summary(lm1)
+#lm model graphique 
+ggplot(data, aes(x = RE, y = log_GDP)) +
+  geom_point(alpha = 0.4) +
+  geom_smooth(method = "lm", se = FALSE, colour = "black") +
+  labs(title = "Simple regression LM",
+       x = "Renewable energies",
+       y = "Log of GDP ")
+```
+#VIF test for multicolinearity
+```{r}
+vif(lm(log_GDP ~ RE + CO2 + log_IM + INF + UP, 
+       data = data))
+```
+#Breusch-Pagan test
+```{r}
+bptest(lm1)
+```
+#Durbin-Watson test
+```{r}
+dwtest(lm1)   
+```
+```{r}
+# Robust standard errors
+coeftest(lm1, vcov = sandwich::vcovHC, type = "HC0")
+```
+#Corrected heteroscedasticity and autocorrelation 
+```{r}
+# NEWEY-WEST robust errors
+coeftest(lm1, vcov = NeweyWest(lm1, lag = 2, prewhite = FALSE))
+```
